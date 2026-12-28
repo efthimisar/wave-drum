@@ -21,7 +21,7 @@ juce_add_plugin(WaveDrum
   VST3_CATEGORIES Instrument Drum
   COPY_PLUGIN_AFTER_BUILD FALSE)
 file(GLOB UI_ICONS CONFIGURE_DEPENDS UI/icons/*.svg)
-juce_add_binary_data(WaveDrumUI SOURCES UI/index.html UI/bridge.js ${UI_ICONS})
+juce_add_binary_data(WaveDrumUI SOURCES UI/index.html UI/bridge.js UI/icons.js ${UI_ICONS})
 target_sources(WaveDrum PRIVATE Source/Plugin.cpp)
 target_compile_definitions(WaveDrum PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(WaveDrum PRIVATE WaveDrumUI juce::juce_audio_utils juce::juce_gui_extra

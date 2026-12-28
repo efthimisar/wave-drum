@@ -68,3 +68,71 @@
   });
   setInterval(push, 120);
 })();
+
+// Inside the plugin CSS images (mask / background url) do not show on macOS, so every
+// such icon is drawn as a real inline <svg> with the same size and place.
+(() => {
+  if (!window.__JUCE__ || !window.WDICONS) return;
+  const css = document.createElement('style');
+  css.textContent = '[data-nib]::before{display:none!important}.ni{pointer-events:none;box-sizing:border-box;overflow:visible}';
+  document.head.appendChild(css);
+  const name = v => (/icons\/(ic_[0-9a-f]+\.svg)/.exec(v || '') || [])[1];
+  const PROPS = ['display', 'position', 'top', 'left', 'right', 'bottom', 'transform', 'margin', 'vertical-align', 'flex', 'order', 'z-index', 'opacity', 'border-radius', 'box-shadow', 'width', 'height'];
+  const drawn = new Map(); // element -> {svg, sig}
+
+  function make(file, style, sig, old) {
+    if (old && old.sig === sig) return old;
+    old?.svg.remove();
+    const t = document.createElement('template');
+    t.innerHTML = window.WDICONS[file].trim();
+    const svg = t.content.firstChild;
+    svg.classList.add('ni'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', style);
+    return {svg, sig};
+  }
+
+  function paint() {
+    for (const el of document.querySelectorAll('body *')) {
+      if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      const old = drawn.get(el);
+
+      if (el.tagName === 'SELECT') { // cannot hold children: lay the icon over it
+        const s = getComputedStyle(el), file = name(s.backgroundImage);
+        if (!file) continue;
+        const size = parseFloat(s.backgroundSize) || 18;
+        const style = `position:absolute;left:${el.offsetLeft + (el.offsetWidth - size) / 2}px;top:${el.offsetTop + (el.offsetHeight - size) / 2}px;width:${size}px;height:${size}px;z-index:2;display:${s.display === 'none' ? 'none' : 'block'}`;
+        const n = make(file, style, file + style, old);
+        if (n !== old || !n.svg.isConnected) { el.after(n.svg); drawn.set(el, n); }
+        continue;
+      }
+
+      el.removeAttribute('data-nib');
+      const s = getComputedStyle(el, '::before');
+      const mask = name(s.webkitMaskImage) || name(s.maskImage), bg = name(s.backgroundImage), file = mask || bg;
+      if (!file || s.content === 'none') { if (old) { old.svg.remove(); drawn.delete(el); } continue; }
+
+      let style = PROPS.map(p => `${p}:${s.getPropertyValue(p)}`).join(';');
+      if (s.display === 'inline' || s.display === 'inline-block') style += ';display:inline-block';
+      if (mask) {
+        // black in the drawing stands for the icon colour
+        style += `;color:${s.backgroundColor}`;
+      } else {
+        const size = parseFloat(s.backgroundSize) || 26, pad = Math.max(0, (parseFloat(s.width) - size) / 2);
+        style += `;background:${s.backgroundColor};padding:${pad}px`;
+      }
+      const n = make(file, style, file + style, old);
+      if (mask) {
+        if (!n.svg.hasAttribute('fill')) n.svg.setAttribute('fill', 'currentColor');
+        for (const e of [n.svg, ...n.svg.querySelectorAll('*')])
+          for (const a of ['stroke', 'fill']) if (['black', '#000'].includes(e.getAttribute(a))) e.setAttribute(a, 'currentColor');
+      }
+      el.setAttribute('data-nib', '');
+      if (n !== old || !n.svg.isConnected) {
+        // #bpm is read by child index, so its icon goes last and is ordered first
+        if (el.id === 'bpm') { n.svg.style.order = '-1'; el.appendChild(n.svg); } else el.prepend(n.svg);
+        drawn.set(el, n);
+      }
+    }
+  }
+  paint();
+  setInterval(paint, 200);
+})();

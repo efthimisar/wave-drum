@@ -271,11 +271,13 @@ private:
                 if (url == "/" || url == "/index.html")
                 {
                     auto page = String::fromUTF8 (BinaryData::index_html, BinaryData::index_htmlSize)
-                                  + "<script src=\"bridge.js\"></script>";
+                                  + "<script src=\"icons.js\"></script><script src=\"bridge.js\"></script>";
                     return WebBrowserComponent::Resource { bytes (page.toRawUTF8(), (int) page.getNumBytesAsUTF8()), "text/html" };
                 }
                 if (url == "/bridge.js")
                     return WebBrowserComponent::Resource { bytes (BinaryData::bridge_js, BinaryData::bridge_jsSize), "text/javascript" };
+                if (url == "/icons.js")
+                    return WebBrowserComponent::Resource { bytes (BinaryData::icons_js, BinaryData::icons_jsSize), "text/javascript" };
                 // icons are real files: WKWebView on macOS did not show them as data: URLs
                 if (url.startsWith ("/icons/"))
                 {

@@ -12,3 +12,7 @@ p = ui / 'index.html'
 s, n = re.subn(r'url\("data:image/svg\+xml,([^"]*)"\)', out, p.read_text(encoding='utf-8'))
 p.write_text(s, encoding='utf-8')
 print(n, 'icons moved')
+
+# icons.js: the same drawings as inline SVG text, used by bridge.js inside the plugin
+import json
+(ui / 'icons.js').write_text('window.WDICONS=' + json.dumps({f.name: f.read_text(encoding='utf-8') for f in sorted((ui / 'icons').glob('*.svg'))}) + ';\n', encoding='utf-8')
