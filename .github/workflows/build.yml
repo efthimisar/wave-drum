@@ -1,0 +1,26 @@
+name: Build (macOS)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build
+        run: cmake --build build --config Release -j 3
+      - name: Package
+        run: |
+          mkdir out
+          cp -R "build/WaveDrum_artefacts/Release/VST3/Wave Drum.vst3" out/
+          cp -R "build/WaveDrum_artefacts/Release/Standalone/Wave Drum.app" out/
+          codesign --force --deep -s - "out/Wave Drum.vst3"
+          codesign --force --deep -s - "out/Wave Drum.app"
+          cd out && zip -qry ../Wave-Drum-mac.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wave-Drum-mac
+          path: Wave-Drum-mac.zip

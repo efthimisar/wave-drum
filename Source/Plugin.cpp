@@ -1,0 +1,320 @@
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_gui_extra/juce_gui_extra.h>
+#include <BinaryData.h>
+#include <array>
+#include <atomic>
+#include <map>
+
+using namespace juce;
+
+// One rendered hit: interleaved 16-bit stereo, as sent by the page.
+struct Hit : ReferenceCountedObject
+{
+    using Ptr = ReferenceCountedObjectPtr<Hit>;
+    std::vector<int16> data;
+    int frames() const { return (int) data.size() / 2; }
+};
+
+struct Cell { Hit::Ptr hit; float gain = 0; };
+
+struct Bank : ReferenceCountedObject
+{
+    using Ptr = ReferenceCountedObjectPtr<Bank>;
+    double rate = 48000;
+    float master = 1;
+    std::array<Cell, 8> base;
+    std::array<std::array<Cell, 16>, 8> steps;
+};
+
+struct Voice { Hit::Ptr hit; double pos = 0; float gain = 0; int delay = 0; int sound = -1; };
+
+class WaveDrum : public AudioProcessor
+{
+public:
+    WaveDrum() : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)) {}
+
+    const String getName() const override { return "Wave Drum"; }
+    void prepareToPlay (double sr, int) override { sampleRate = sr; for (auto& v : voices) v.hit = nullptr; }
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& l) const override { return l.getMainOutputChannelSet() == AudioChannelSet::stereo(); }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 3.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const String&) override {}
+    bool hasEditor() const override { return true; }
+    AudioProcessorEditor* createEditor() override;
+
+    void processBlock (AudioBuffer<float>& out, MidiBuffer& midi) override
+    {
+        ScopedNoDenormals noDenormals;
+        out.clear();
+        const int n = out.getNumSamples();
+
+        {
+            const SpinLock::ScopedTryLockType l (lock);
+            if (l.isLocked()) current = pending;
+        }
+        if (current == nullptr) return;
+        auto& b = *current;
+
+        // notes C1..G1 (36..43) play sounds 1..8
+        for (const auto m : midi)
+        {
+            const auto msg = m.getMessage();
+            if (msg.isNoteOn())
+            {
+                const int k = msg.getNoteNumber() - 36;
+                if (k >= 0 && k < 8) start (b.base[(size_t) k], k, m.samplePosition, msg.getFloatVelocity());
+            }
+        }
+
+        const int a = auditionRequest.exchange (-1);
+        if (a >= 0 && a < 8) start (b.base[(size_t) a], a, 0, 1.0f);
+
+        // sequencer: follows the host; the plugin's Play button runs it when the host is stopped
+        double bpm = lastBpm.load(), ppq = 0;
+        bool hostRunning = false;
+        if (auto* ph = getPlayHead())
+            if (const auto pos = ph->getPosition())
+            {
+                if (auto t = pos->getBpm()) { bpm = *t; lastBpm = *t; hostBpm = *t; }
+                if (auto q = pos->getPpqPosition()) { ppq = *q; hostRunning = pos->getIsPlaying(); }
+            }
+
+        const bool own = ownPlay.load() && ! hostRunning;
+        if (hostRunning || own)
+        {
+            if (own) { if (! wasOwn) ownPpq = 0; ppq = ownPpq; }
+            const double perSample = bpm / 60.0 / sampleRate;
+            const double first = ppq * 4.0, last = (ppq + n * perSample) * 4.0;   // in 16th notes
+            for (int64 s = (int64) std::ceil (first - 1.0e-9); (double) s < last - 1.0e-9; ++s)
+            {
+                const int step = (int) (((s % 16) + 16) % 16);
+                const int at = jlimit (0, n - 1, (int) (((double) s / 4.0 - ppq) / perSample));
+                for (int k = 0; k < 8; ++k)
+                    start (b.steps[(size_t) k][(size_t) step], k, at, 1.0f);
+                shownStep = step;
+            }
+            if (own) ownPpq = ppq + n * perSample;
+        }
+        else shownStep = -1;
+        wasOwn = own;
+        running = hostRunning || own;
+
+        auto* L = out.getWritePointer (0);
+        auto* R = out.getWritePointer (1);
+        const double ratio = b.rate / sampleRate;
+        for (auto& v : voices)
+        {
+            if (v.hit == nullptr) continue;
+            const int len = v.hit->frames();
+            const int16* d = v.hit->data.data();
+            const float g = v.gain * b.master / 32767.0f;
+            for (int i = v.delay; i < n; ++i)
+            {
+                const int j = (int) v.pos;
+                if (j >= len - 1) { v.hit = nullptr; break; }   // the message thread keeps it alive
+                const float f = (float) (v.pos - j);
+                L[i] += g * ((float) d[2 * j]     + f * (float) (d[2 * j + 2] - d[2 * j]));
+                R[i] += g * ((float) d[2 * j + 1] + f * (float) (d[2 * j + 3] - d[2 * j + 1]));
+                v.pos += ratio;
+            }
+            v.delay = 0;
+        }
+    }
+
+    // ---- message thread ----
+
+    // The page sends new samples plus which sample each pad and step uses.
+    void setBank (const String& json)
+    {
+        const var v = JSON::parse (json);
+        if (! v.isObject()) return;
+
+        if (auto* list = v["samples"].getArray())
+            for (auto& s : *list)
+            {
+                MemoryOutputStream mo;
+                if (! Base64::convertFromBase64 (mo, s["data"].toString())) continue;
+                Hit::Ptr h = new Hit();
+                h->data.resize (mo.getDataSize() / 2);
+                std::memcpy (h->data.data(), mo.getData(), h->data.size() * 2);
+                library[(int) s["id"]] = h;
+            }
+
+        std::map<int, Hit::Ptr> used;
+        auto find = [this, &used] (int id) -> Hit::Ptr
+        {
+            auto it = library.find (id);
+            if (it == library.end()) return nullptr;
+            used[id] = it->second;
+            return it->second;
+        };
+
+        Bank::Ptr b = new Bank();
+        b->rate = (double) v["sr"];
+        b->master = (float) (double) v["master"];
+        for (int k = 0; k < 8; ++k)
+        {
+            b->base[(size_t) k] = { find ((int) v["base"][k]), (float) (double) v["baseGain"][k] };
+            for (int i = 0; i < 16; ++i)
+            {
+                const var c = v["steps"][k][i];
+                if (c.isArray()) b->steps[(size_t) k][(size_t) i] = { find ((int) c[0]), (float) (double) c[1] };
+            }
+        }
+
+        // nothing may be freed on the audio thread: old objects stay until only we hold them
+        for (auto& [id, h] : library) graveyard.add (h.get());
+        library = used;
+        {
+            const SpinLock::ScopedLockType l (lock);
+            pending = b;
+        }
+        banks.add (b.get());
+        for (int i = banks.size(); --i >= 0;) if (banks.getObjectPointer (i)->getReferenceCount() == 1) banks.remove (i);
+        for (int i = graveyard.size(); --i >= 0;) if (graveyard.getObjectPointer (i)->getReferenceCount() == 1) graveyard.remove (i);
+
+        settings = v["state"].toString();
+        savedBank = json;
+        // keep everything needed to restore the sounds without opening the window
+        auto full = JSON::parse (json);
+        Array<var> all;
+        for (auto& [id, h] : library)
+        {
+            auto* o = new DynamicObject();
+            o->setProperty ("id", id);
+            o->setProperty ("data", Base64::toBase64 (h->data.data(), h->data.size() * 2));
+            all.add (var (o));
+        }
+        full.getDynamicObject()->setProperty ("samples", all);
+        savedBank = JSON::toString (full, true);
+    }
+
+    void getStateInformation (MemoryBlock& dest) override
+    {
+        MemoryOutputStream mo (dest, false);
+        GZIPCompressorOutputStream z (mo);
+        z.writeString (savedBank);
+    }
+
+    void setStateInformation (const void* data, int size) override
+    {
+        MemoryInputStream mi (data, (size_t) size, false);
+        GZIPDecompressorInputStream z (mi);
+        const String s = z.readString();
+        if (s.isNotEmpty()) setBank (s);
+    }
+
+    String settings, savedBank;
+    std::atomic<int> auditionRequest { -1 }, shownStep { -1 };
+    std::atomic<bool> ownPlay { false }, running { false };
+    std::atomic<double> lastBpm { 98.0 }, hostBpm { 0.0 };
+
+private:
+    void start (const Cell& c, int sound, int delay, float vel)
+    {
+        if (c.hit == nullptr || c.gain <= 0) return;
+        Voice* slot = &voices[0];
+        for (auto& v : voices)
+        {
+            if (v.hit == nullptr) { slot = &v; break; }
+            if (v.pos > slot->pos) slot = &v;   // otherwise take the oldest
+        }
+        *slot = { c.hit, 0.0, c.gain * vel, delay, sound };
+    }
+
+    double sampleRate = 48000, ownPpq = 0;
+    bool wasOwn = false;
+    std::array<Voice, 32> voices;
+    SpinLock lock;
+    Bank::Ptr pending, current;
+    std::map<int, Hit::Ptr> library;
+    ReferenceCountedArray<Bank> banks;
+    ReferenceCountedArray<Hit> graveyard;
+};
+
+class Editor : public AudioProcessorEditor, private Timer
+{
+public:
+    explicit Editor (WaveDrum& p) : AudioProcessorEditor (p), plugin (p), web (options())
+    {
+        addAndMakeVisible (web);
+        setResizable (true, true);
+        setResizeLimits (900, 605, 1920, 1290);
+        getConstrainer()->setFixedAspectRatio (1280.0 / 860.0);
+        setSize (1180, 793);
+        web.goToURL (WebBrowserComponent::getResourceProviderRoot());
+        startTimerHz (30);
+    }
+
+    void resized() override { web.setBounds (getLocalBounds()); }
+
+private:
+    WebBrowserComponent::Options options()
+    {
+        return WebBrowserComponent::Options()
+            .withBackend (WebBrowserComponent::Options::Backend::webview2)
+            .withWinWebView2Options (WebBrowserComponent::Options::WinWebView2()
+                                         .withUserDataFolder (File::getSpecialLocation (File::tempDirectory)))
+            .withNativeIntegrationEnabled()
+            .withResourceProvider ([] (const String& url) -> std::optional<WebBrowserComponent::Resource>
+            {
+                auto bytes = [] (const char* d, int n)
+                {
+                    return std::vector<std::byte> (reinterpret_cast<const std::byte*> (d), reinterpret_cast<const std::byte*> (d) + n);
+                };
+                if (url == "/" || url == "/index.html")
+                {
+                    auto page = String::fromUTF8 (BinaryData::index_html, BinaryData::index_htmlSize)
+                                  + "<script src=\"bridge.js\"></script>";
+                    return WebBrowserComponent::Resource { bytes (page.toRawUTF8(), (int) page.getNumBytesAsUTF8()), "text/html" };
+                }
+                if (url == "/bridge.js")
+                    return WebBrowserComponent::Resource { bytes (BinaryData::bridge_js, BinaryData::bridge_jsSize), "text/javascript" };
+                return std::nullopt;
+            })
+            .withNativeFunction ("bank", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
+            {
+                if (! a.isEmpty()) plugin.setBank (a[0].toString());
+                done ({});
+            })
+            .withNativeFunction ("load", [this] (const Array<var>&, WebBrowserComponent::NativeFunctionCompletion done) { done (plugin.settings); })
+            .withNativeFunction ("audition", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
+            {
+                if (! a.isEmpty()) plugin.auditionRequest = (int) a[0];
+                done ({});
+            })
+            .withNativeFunction ("play", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
+            {
+                plugin.ownPlay = ! a.isEmpty() && (bool) a[0];
+                done ({});
+            });
+    }
+
+    void timerCallback() override
+    {
+        const int step = plugin.shownStep.load();
+        const double bpm = plugin.hostBpm.load();
+        if (step == sentStep && bpm == sentBpm) return;
+        sentStep = step;
+        sentBpm = bpm;
+        auto* o = new DynamicObject();
+        o->setProperty ("step", step);
+        o->setProperty ("bpm", bpm);
+        o->setProperty ("running", plugin.running.load());
+        web.emitEventIfBrowserIsVisible ("transport", var (o));
+    }
+
+    WaveDrum& plugin;
+    int sentStep = -2;
+    double sentBpm = -1;
+    WebBrowserComponent web;
+};
+
+AudioProcessorEditor* WaveDrum::createEditor() { return new Editor (*this); }
+AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new WaveDrum(); }
