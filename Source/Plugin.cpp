@@ -276,6 +276,18 @@ private:
                 }
                 if (url == "/bridge.js")
                     return WebBrowserComponent::Resource { bytes (BinaryData::bridge_js, BinaryData::bridge_jsSize), "text/javascript" };
+                // icons are real files: WKWebView on macOS did not show them as data: URLs
+                if (url.startsWith ("/icons/"))
+                {
+                    const auto name = url.fromLastOccurrenceOf ("/", false, false);
+                    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+                        if (name == BinaryData::originalFilenames[i])
+                        {
+                            int size = 0;
+                            if (auto* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size))
+                                return WebBrowserComponent::Resource { bytes (data, size), "image/svg+xml" };
+                        }
+                }
                 return std::nullopt;
             })
             .withNativeFunction ("bank", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
