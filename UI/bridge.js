@@ -41,6 +41,7 @@
       steps.push(row);
     });
     for (const key of [...sent.keys()]) if (!used.has(key)) sent.delete(key);
+    cache.clear(); // the plugin holds the samples; the page need not keep them
     call('bank', JSON.stringify({sr: ctx.sampleRate, samples: news, base, baseGain, steps, master: S.master ?? 1, state: JSON.stringify(S)}));
   }
 
@@ -67,6 +68,7 @@
     ready = true; push();
   });
   setInterval(push, 120);
+  setInterval(() => call('alive'), 1000);
 })();
 
 // Inside the plugin CSS images (mask / background url) do not show on macOS, so every

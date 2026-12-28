@@ -249,6 +249,7 @@ public:
         getConstrainer()->setFixedAspectRatio (1280.0 / 860.0);
         setSize (1180, 793);
         web.goToURL (WebBrowserComponent::getResourceProviderRoot());
+        lastAlive = Time::getMillisecondCounter();
         startTimerHz (30);
     }
 
@@ -292,6 +293,11 @@ private:
                 }
                 return std::nullopt;
             })
+            .withNativeFunction ("alive", [this] (const Array<var>&, WebBrowserComponent::NativeFunctionCompletion done)
+            {
+                lastAlive = Time::getMillisecondCounter();
+                done ({});
+            })
             .withNativeFunction ("bank", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
             {
                 if (! a.isEmpty()) plugin.setBank (a[0].toString());
@@ -312,6 +318,17 @@ private:
 
     void timerCallback() override
     {
+        // the web view's process can die (white screen); load the page again, the sound is not affected
+        const auto now = Time::getMillisecondCounter();
+        if (! web.isShowing())
+            lastAlive = now;
+        else if (now - lastAlive > 12000)
+        {
+            lastAlive = now;
+            sentStep = -2;
+            web.goToURL (WebBrowserComponent::getResourceProviderRoot());
+        }
+
         const int step = plugin.shownStep.load();
         const double bpm = plugin.hostBpm.load();
         if (step == sentStep && bpm == sentBpm) return;
@@ -326,6 +343,7 @@ private:
 
     WaveDrum& plugin;
     int sentStep = -2;
+    uint32 lastAlive = 0;
     double sentBpm = -1;
     WebBrowserComponent web;
 };
