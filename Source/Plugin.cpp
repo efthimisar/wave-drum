@@ -169,8 +169,13 @@ public:
         }
 
         // nothing may be freed on the audio thread: old objects stay until only we hold them
-        for (auto& [id, h] : library) graveyard.add (h.get());
-        library = used;
+        for (auto& [id, h] : library) graveyard.addIfNotAlreadyThere (h.get());
+        {
+            const ScopedLock sl (stateLock);
+            library = used;
+            settings = v["state"].toString();
+            last = v; // the saved state is only built when the host asks for it
+        }
         {
             const SpinLock::ScopedLockType l (lock);
             pending = b;
@@ -178,11 +183,16 @@ public:
         banks.add (b.get());
         for (int i = banks.size(); --i >= 0;) if (banks.getObjectPointer (i)->getReferenceCount() == 1) banks.remove (i);
         for (int i = graveyard.size(); --i >= 0;) if (graveyard.getObjectPointer (i)->getReferenceCount() == 1) graveyard.remove (i);
+    }
 
-        settings = v["state"].toString();
-        savedBank = json;
-        // keep everything needed to restore the sounds without opening the window
-        auto full = JSON::parse (json);
+    // everything needed to restore the sounds without opening the window
+    String makeState()
+    {
+        const ScopedLock sl (stateLock);
+        auto* src = last.getDynamicObject();
+        if (src == nullptr) return {};
+        DynamicObject::Ptr full = new DynamicObject();
+        for (const auto& p : src->getProperties()) full->setProperty (p.name, p.value);
         Array<var> all;
         for (auto& [id, h] : library)
         {
@@ -191,15 +201,15 @@ public:
             o->setProperty ("data", Base64::toBase64 (h->data.data(), h->data.size() * 2));
             all.add (var (o));
         }
-        full.getDynamicObject()->setProperty ("samples", all);
-        savedBank = JSON::toString (full, true);
+        full->setProperty ("samples", all);
+        return JSON::toString (var (full.get()), true);
     }
 
     void getStateInformation (MemoryBlock& dest) override
     {
         MemoryOutputStream mo (dest, false);
         GZIPCompressorOutputStream z (mo);
-        z.writeString (savedBank);
+        z.writeString (makeState());
     }
 
     void setStateInformation (const void* data, int size) override
@@ -210,7 +220,7 @@ public:
         if (s.isNotEmpty()) setBank (s);
     }
 
-    String settings, savedBank;
+    String settings;
     std::atomic<int> auditionRequest { -1 }, shownStep { -1 };
     std::atomic<bool> ownPlay { false }, running { false };
     std::atomic<double> lastBpm { 98.0 }, hostBpm { 0.0 };
@@ -232,6 +242,8 @@ private:
     bool wasOwn = false;
     std::array<Voice, 32> voices;
     SpinLock lock;
+    CriticalSection stateLock;
+    var last;
     Bank::Ptr pending, current;
     std::map<int, Hit::Ptr> library;
     ReferenceCountedArray<Bank> banks;
@@ -245,9 +257,9 @@ public:
     {
         addAndMakeVisible (web);
         setResizable (true, true);
-        setResizeLimits (900, 605, 1920, 1290);
-        getConstrainer()->setFixedAspectRatio (1280.0 / 860.0);
-        setSize (1180, 793);
+        setResizeLimits (900, 650, 1920, 1375);
+        getConstrainer()->setFixedAspectRatio (1110.0 / 798.0);
+        setSize (1110, 798);
         web.goToURL (WebBrowserComponent::getResourceProviderRoot());
         lastAlive = Time::getMillisecondCounter();
         startTimerHz (30);

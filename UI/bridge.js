@@ -6,13 +6,14 @@
   const call = (name, ...params) => new Promise(res => { const n = id++; waiting.set(n, res); J.backend.emitEvent('__juce__invoke', {name, params, resultId: n}); });
 
   const sent = new Map(); // parameter key -> sample id
-  let nextId = 1, last = '', ready = false;
+  let nextId = 1, last = '', ready = false, pushedAt = 0;
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 
   // the page must stay silent: all sound comes from the plugin
   const unlockPage = unlock;
   unlock = () => { unlockPage(); if (out) out.gain.value = 0; };
-  play = (k) => { call('audition', KEYS.indexOf(k)); };
+  const hitOn = (k, p, v) => { pulse(k, v); if (k === sel) { wpos = p.wave; hit = performance.now(); } };
+  play = (k, p, when, v = 1) => { call('audition', KEYS.indexOf(k)); if (p) hitOn(k, p, v * (p.vol ?? 1)); };
 
   function sample(k, p, news) {
     const key = k + JSON.stringify(p) + (WTU[p.wt] ? WTU[p.wt].length : '');
@@ -28,7 +29,8 @@
   function push() {
     if (!ready) return;
     const sig = JSON.stringify([S.P, S.seq, S.vel, S.mod, S.mute, S.solo, S.master, S.note, S.bpm, S.pre, Object.keys(WTU).length]);
-    if (sig === last) return;
+    if (sig === last || Date.now() - pushedAt < 300) return;
+    pushedAt = Date.now();
     last = sig; unlock();
     const news = [], used = new Set(), base = [], baseGain = [], steps = [];
     KEYS.forEach(k => {
@@ -58,9 +60,11 @@
   J.backend.addEventListener('transport', ({step: i, bpm, running}) => {
     if (bpm && Math.round(bpm) !== S.bpm) { S.bpm = Math.round(bpm); document.getElementById('bpm').children[1].textContent = S.bpm; }
     if (running && i >= 0) {
+      timer = -1; shown = i; step = i + 1; // the page's own flag for "playing"
       if (rec && held) (S.mod[sel][held] || (S.mod[sel][held] = Array(16).fill(null)))[i] = heldV;
-      shown = i; mseq(); mark();
-    } else if (shown !== -1) { shown = -1; mseq(); mark(); }
+      mseq(); mark();
+      for (const k of KEYS) if (S.seq[k][i] && audible(k)) { const q = params(k, i); hitOn(k, q, vel(k, i) * (q.vol ?? 1)); }
+    } else if (shown !== -1) { timer = null; shown = -1; mseq(); mark(); }
   });
 
   call('load').then(state => {
@@ -72,69 +76,53 @@
 })();
 
 // Inside the plugin CSS images (mask / background url) do not show on macOS, so every
-// such icon is drawn as a real inline <svg> with the same size and place.
+// such icon is drawn once, at load, as a real inline <svg>. Nothing reads styles later.
 (() => {
   if (!window.__JUCE__ || !window.WDICONS) return;
   const css = document.createElement('style');
   css.textContent = '[data-nib]::before{display:none!important}.ni{pointer-events:none;box-sizing:border-box;overflow:visible}';
   document.head.appendChild(css);
   const name = v => (/icons\/(ic_[0-9a-f]+\.svg)/.exec(v || '') || [])[1];
-  const PROPS = ['display', 'position', 'top', 'left', 'right', 'bottom', 'transform', 'margin', 'vertical-align', 'flex', 'order', 'z-index', 'opacity', 'border-radius', 'box-shadow', 'width', 'height'];
-  const drawn = new Map(); // element -> {svg, sig}
-
-  function make(file, style, sig, old) {
-    if (old && old.sig === sig) return old;
-    old?.svg.remove();
+  const PROPS = ['position', 'top', 'left', 'right', 'bottom', 'transform', 'margin', 'vertical-align', 'flex', 'order', 'z-index', 'opacity', 'border-radius', 'box-shadow', 'width', 'height'];
+  const drawn = []; // [element, svg]
+  const make = (file, style) => {
     const t = document.createElement('template');
     t.innerHTML = window.WDICONS[file].trim();
     const svg = t.content.firstChild;
     svg.classList.add('ni'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', style);
-    return {svg, sig};
-  }
-
-  function paint() {
+    return svg;
+  };
+  function draw() {
     for (const el of document.querySelectorAll('body *')) {
-      if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
-      const old = drawn.get(el);
-
-      if (el.tagName === 'SELECT') { // cannot hold children: lay the icon over it
-        const s = getComputedStyle(el), file = name(s.backgroundImage);
-        if (!file) continue;
-        const size = parseFloat(s.backgroundSize) || 18;
-        const style = `position:absolute;left:${el.offsetLeft + (el.offsetWidth - size) / 2}px;top:${el.offsetTop + (el.offsetHeight - size) / 2}px;width:${size}px;height:${size}px;z-index:2;display:${s.display === 'none' ? 'none' : 'block'}`;
-        const n = make(file, style, file + style, old);
-        if (n !== old || !n.svg.isConnected) { el.after(n.svg); drawn.set(el, n); }
-        continue;
-      }
-
-      el.removeAttribute('data-nib');
+      if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || el.hasAttribute('data-nib') || el.tagName === 'SELECT') continue;
       const s = getComputedStyle(el, '::before');
       const mask = name(s.webkitMaskImage) || name(s.maskImage), bg = name(s.backgroundImage), file = mask || bg;
-      if (!file || s.content === 'none') { if (old) { old.svg.remove(); drawn.delete(el); } continue; }
-
-      let style = PROPS.map(p => `${p}:${s.getPropertyValue(p)}`).join(';');
-      if (s.display === 'inline' || s.display === 'inline-block') style += ';display:inline-block';
-      if (mask) {
-        // black in the drawing stands for the icon colour
-        style += `;color:${s.backgroundColor}`;
-      } else {
+      if (!file || s.content === 'none' || s.content === 'normal') continue;
+      let style = PROPS.map(p => `${p}:${s.getPropertyValue(p)}`).join(';') + ';display:' + (s.display === 'block' || s.display === 'flex' ? s.display : 'inline-block');
+      if (!mask) {
         const size = parseFloat(s.backgroundSize) || 26, pad = Math.max(0, (parseFloat(s.width) - size) / 2);
         style += `;background:${s.backgroundColor};padding:${pad}px`;
       }
-      const n = make(file, style, file + style, old);
-      if (mask) {
-        if (!n.svg.hasAttribute('fill')) n.svg.setAttribute('fill', 'currentColor');
-        for (const e of [n.svg, ...n.svg.querySelectorAll('*')])
+      const svg = make(file, style);
+      if (mask) { // black in the drawing stands for the text colour
+        if (!svg.hasAttribute('fill')) svg.setAttribute('fill', 'currentColor');
+        for (const e of [svg, ...svg.querySelectorAll('*')])
           for (const a of ['stroke', 'fill']) if (['black', '#000'].includes(e.getAttribute(a))) e.setAttribute(a, 'currentColor');
       }
       el.setAttribute('data-nib', '');
-      if (n !== old || !n.svg.isConnected) {
-        // #bpm is read by child index, so its icon goes last and is ordered first
-        if (el.id === 'bpm') { n.svg.style.order = '-1'; el.appendChild(n.svg); } else el.prepend(n.svg);
-        drawn.set(el, n);
-      }
+      // #bpm is read by child index, so its icon goes last and is ordered first
+      if (el.id === 'bpm') { svg.style.order = '-1'; el.appendChild(svg); } else el.prepend(svg);
+      drawn.push([el, svg]);
+    }
+    for (const el of document.querySelectorAll('select')) {
+      const s = getComputedStyle(el), file = name(s.backgroundImage);
+      if (!file || el.hasAttribute('data-nib') || !el.offsetWidth) continue;
+      const size = parseFloat(s.backgroundSize) || 18;
+      el.setAttribute('data-nib', '');
+      el.after(make(file, `position:absolute;left:${el.offsetLeft + (el.offsetWidth - size) / 2}px;top:${el.offsetTop + (el.offsetHeight - size) / 2}px;width:${size}px;height:${size}px;z-index:2`));
     }
   }
-  paint();
-  setInterval(paint, 200);
+  draw(); setTimeout(draw, 1000);
+  // setting a button's text removes its icon: put the same drawing back
+  setInterval(() => { for (const [el, svg] of drawn) if (!svg.isConnected && el.isConnected) el.prepend(svg); }, 250);
 })();
