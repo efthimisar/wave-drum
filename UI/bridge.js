@@ -47,7 +47,7 @@
     call('bank', JSON.stringify({sr: ctx.sampleRate, samples: news, base, baseGain, steps, master: S.master ?? 1, state: JSON.stringify(S)}));
   }
 
-  // Play button: the plugin's own transport, used when the host is stopped
+  // Play button: switches the plugin's sequencer on and off, in time with the host
   let playing = false;
   const playBtn = document.getElementById('play');
   playBtn.onclick = () => { playing = !playing; call('play', playing); playBtn.setAttribute('aria-pressed', playing); };
@@ -57,7 +57,8 @@
   const recBtn = document.getElementById('rec');
   recBtn.onclick = () => { rec = !rec; recBtn.setAttribute('aria-pressed', rec); if (rec && !playing) playBtn.click(); };
 
-  J.backend.addEventListener('transport', ({step: i, bpm, running}) => {
+  J.backend.addEventListener('transport', ({step: i, bpm, running, on}) => {
+    if (on !== undefined && on !== playing) { playing = on; playBtn.setAttribute('aria-pressed', on); } // e.g. window reopened
     if (bpm && Math.round(bpm) !== S.bpm) { S.bpm = Math.round(bpm); document.getElementById('bpm').children[1].textContent = S.bpm; }
     if (running && i >= 0) {
       timer = -1; shown = i; step = i + 1; // the page's own flag for "playing"

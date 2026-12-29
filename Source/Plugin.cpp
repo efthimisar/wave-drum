@@ -85,8 +85,11 @@ public:
                 if (auto q = pos->getPpqPosition()) { ppq = *q; hostRunning = pos->getIsPlaying(); }
             }
 
-        const bool own = ownPlay.load() && ! hostRunning;
-        if (hostRunning || own)
+        // Play switches the sequencer on and off (some hosts, like Flow, always report "playing");
+        // when the host runs we follow its position, otherwise our own clock
+        const bool on = seqOn.load();
+        const bool own = on && ! hostRunning;
+        if (on)
         {
             if (own) { if (! wasOwn) ownPpq = 0; ppq = ownPpq; }
             const double perSample = bpm / 60.0 / sampleRate;
@@ -103,7 +106,7 @@ public:
         }
         else shownStep = -1;
         wasOwn = own;
-        running = hostRunning || own;
+        running = on;
 
         auto* L = out.getWritePointer (0);
         auto* R = out.getWritePointer (1);
@@ -222,7 +225,7 @@ public:
 
     String settings;
     std::atomic<int> auditionRequest { -1 }, shownStep { -1 };
-    std::atomic<bool> ownPlay { false }, running { false };
+    std::atomic<bool> seqOn { false }, running { false };
     std::atomic<double> lastBpm { 98.0 }, hostBpm { 0.0 };
 
 private:
@@ -323,7 +326,7 @@ private:
             })
             .withNativeFunction ("play", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
             {
-                plugin.ownPlay = ! a.isEmpty() && (bool) a[0];
+                plugin.seqOn = ! a.isEmpty() && (bool) a[0];
                 done ({});
             });
     }
@@ -350,6 +353,7 @@ private:
         o->setProperty ("step", step);
         o->setProperty ("bpm", bpm);
         o->setProperty ("running", plugin.running.load());
+        o->setProperty ("on", plugin.seqOn.load());
         web.emitEventIfBrowserIsVisible ("transport", var (o));
     }
 
