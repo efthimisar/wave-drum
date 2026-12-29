@@ -15,36 +15,129 @@
   const hitOn = (k, p, v) => { pulse(k, v); if (k === sel) { wpos = p.wave; hit = performance.now(); } };
   play = (k, p, when, v = 1) => { call('audition', KEYS.indexOf(k)); if (p) hitOn(k, p, v * (p.vol ?? 1)); };
 
+  // ---- waves: only names at start, data when a sound uses it ----
+  const files = new Map(); // wave name -> files in the waves folder
+  const loading = new Map(), recent = [];
+  let db = null, gen = 0, busy = false;
+  const tick = () => new Promise(r => setTimeout(r));
+  const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
+
+  // same names as Import makes: long files are one wave each, single cycles of a folder make sets of 64
+  function register(list) {
+    const sets = new Map();
+    const add = (n, l) => { if (WTB.includes(n)) n += ' 2'; files.set(n, l); WTU[n] = null; };
+    list.sort((a, b) => a[0].localeCompare(b[0], undefined, {numeric: true}));
+    for (const [path, single] of list) {
+      const parts = path.split('/'), name = parts.pop().replace(/\.wav$/i, ''), dir = parts.join('/');
+      if (name.startsWith('._')) continue;
+      if (!single) add(dir ? dir + '/' + name : name, [path]);
+      else { if (!sets.has(dir)) sets.set(dir, []); sets.get(dir).push([name, path]); }
+    }
+    for (const [dir, l] of sets) {
+      const base = dir || (l.length > 1 ? l[0][0] + ' set' : l[0][0]);
+      for (let i = 0; i < l.length; i += 64)
+        add((dir ? dir + '/' : '') + (l.length > 64 ? base + ' ' + (i / 64 + 1) : base), l.slice(i, i + 64).map(x => x[1]));
+    }
+  }
+
+  // no waves folder yet: the names of what was imported before
+  const openDb = () => new Promise(res => {
+    try {
+      const rq = indexedDB.open('wavedrum', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('t');
+      rq.onerror = () => res();
+      rq.onsuccess = () => {
+        db = rq.result;
+        const q = db.transaction('t').objectStore('t').getAllKeys();
+        q.onsuccess = () => { for (const n of q.result) WTU[n] = WTU[n] || null; res(); };
+        q.onerror = () => res();
+      };
+    } catch (e) { res(); }
+  });
+
+  async function read(name) {
+    const list = files.get(name);
+    if (!list) return db && new Promise(res => {
+      const q = db.transaction('t').objectStore('t').get(name);
+      q.onsuccess = () => res(q.result); q.onerror = () => res();
+    });
+    const frames = [];
+    for (const path of list) {
+      try { const f = wavFrames(bytes(await call('wave', path))); frames.push(...(list.length > 1 ? [f[0]] : f)); } catch (e) {}
+    }
+    if (!frames.length) return null;
+    let peak = 1e-6; for (const f of frames) for (const x of f) peak = Math.max(peak, Math.abs(x));
+    const v = new Int16Array(frames.length * WTN);
+    frames.forEach((f, k) => { for (let i = 0; i < WTN; i++) v[k * WTN + i] = Math.round(f[i] / peak * 32767); });
+    return v;
+  }
+
+  const used = () => new Set([...KEYS.map(k => S.P[k].wt), cur().wt]);
+  const missing = () => [...used()].filter(n => n in WTU && !WTU[n] && !loading.has(n));
+  function load(name) {
+    const p = read(name).catch(() => null).then(v => {
+      WTU[name] = v || new Int16Array(WTN); // unreadable: silent, not tried again
+      WTC.delete(name); cache.clear(); WTG++; gen++;
+      loading.delete(name);
+      recent.push(name);
+      const keep = used();
+      while (recent.length > 24) { const old = recent.shift(); if (!keep.has(old) && !recent.includes(old) && (files.has(old) || db)) { WTU[old] = null; WTC.delete(old); } }
+    });
+    loading.set(name, p);
+  }
+
   function sample(k, p, news) {
     const key = k + JSON.stringify(p) + (WTU[p.wt] ? WTU[p.wt].length : '');
     let n = sent.get(key);
     if (!n) {
       const a = get(k, p).a, len = a.length, i16 = new Int16Array(len * 2);
       for (let c = 0; c < 2; c++) { const d = a.getChannelData(c); for (let i = 0; i < len; i++) i16[i * 2 + c] = Math.round(Math.max(-1, Math.min(1, d[i])) * 32767); }
-      n = nextId++; sent.set(key, n); news.push({id: n, data: b64(new Uint8Array(i16.buffer))});
+      n = nextId++; news.push({id: n, data: b64(new Uint8Array(i16.buffer))});
     }
     return {id: n, key};
   }
 
-  function push() {
-    if (!ready) return;
-    const sig = JSON.stringify([S.P, S.seq, S.vel, S.mod, S.mute, S.solo, S.master, S.note, S.bpm, S.pre, Object.keys(WTU).length]);
+  // renders one sound at a time, so that the window keeps answering
+  async function push() {
+    if (!ready || busy) return;
+    for (const n of missing()) load(n);
+    if (loading.size) return;
+    const sig = JSON.stringify([S.P, S.seq, S.vel, S.mod, S.mute, S.solo, S.master, S.note, S.bpm, S.pre, Object.keys(WTU).length, gen]);
     if (sig === last || Date.now() - pushedAt < 300) return;
-    pushedAt = Date.now();
-    last = sig; unlock();
-    const news = [], used = new Set(), base = [], baseGain = [], steps = [];
-    KEYS.forEach(k => {
-      const p = params(k, -1), s = sample(k, p, news); used.add(s.key); base.push(s.id); baseGain.push(p.vol ?? 1);
-      const row = [];
-      for (let i = 0; i < 16; i++) {
-        if (!S.seq[k][i] || !audible(k)) { row.push(null); continue; }
-        const q = params(k, i), t = sample(k, q, news); used.add(t.key); row.push([t.id, vel(k, i) * (q.vol ?? 1)]);
+    busy = true;
+    try {
+      pushedAt = Date.now();
+      last = sig; unlock();
+      // what to play is read now, in one go; the sounds are made afterwards
+      const plan = KEYS.map(k => {
+        const p = params(k, -1), row = [];
+        for (let i = 0; i < 16; i++) {
+          if (!S.seq[k][i] || !audible(k)) { row.push(null); continue; }
+          const q = params(k, i); row.push({q, v: vel(k, i) * (q.vol ?? 1)});
+        }
+        return {k, p, row};
+      });
+      const master = S.master ?? 1, state = JSON.stringify(S);
+      const news = [], made = new Map(), base = [], baseGain = [], steps = [];
+      const make = async (k, p) => {
+        const probe = k + JSON.stringify(p) + (WTU[p.wt] ? WTU[p.wt].length : '');
+        if (made.has(probe)) return made.get(probe);
+        const fresh = !sent.has(probe);
+        const s = sample(k, p, news); made.set(s.key, s.id);
+        if (fresh) await tick();
+        return s.id;
+      };
+      for (const {k, p, row} of plan) {
+        base.push(await make(k, p)); baseGain.push(p.vol ?? 1);
+        const out = [];
+        for (const c of row) out.push(c ? [await make(k, c.q), c.v] : null);
+        steps.push(out);
       }
-      steps.push(row);
-    });
-    for (const key of [...sent.keys()]) if (!used.has(key)) sent.delete(key);
-    cache.clear(); // the plugin holds the samples; the page need not keep them
-    call('bank', JSON.stringify({sr: ctx.sampleRate, samples: news, base, baseGain, steps, master: S.master ?? 1, state: JSON.stringify(S)}));
+      sent.clear(); for (const [key, n] of made) sent.set(key, n);
+      cache.clear(); // the plugin holds the samples; the page need not keep them
+      call('bank', JSON.stringify({sr: ctx.sampleRate, samples: news, base, baseGain, steps, master, state}));
+    } catch (e) { last = ''; }
+    finally { busy = false; }
   }
 
   // Play button: switches the plugin's sequencer on and off, in time with the host
@@ -68,10 +161,15 @@
     } else if (shown !== -1) { timer = null; shown = -1; mseq(); mark(); }
   });
 
-  call('load').then(state => {
-    if (state) { try { Object.assign(S, JSON.parse(state)); grow(); ui(); } catch (e) {} }
-    ready = true; push();
-  });
+  (async () => {
+    let list = [];
+    try { list = JSON.parse(await call('waves')) || []; } catch (e) {}
+    if (list.length) register(list); else await openDb();
+    WTG++;
+    const state = await call('load');
+    if (state) { try { Object.assign(S, JSON.parse(state)); grow(); } catch (e) {} }
+    ui(); ready = true; push();
+  })();
   setInterval(push, 120);
   setInterval(() => call('alive'), 1000);
 })();

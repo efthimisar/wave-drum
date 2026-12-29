@@ -253,6 +253,53 @@ private:
     ReferenceCountedArray<Hit> graveyard;
 };
 
+// The waves folder: the page lists the names once and reads a file only when a sound uses it.
+static File wavesRoot()
+{
+    return File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Prisma Audio/Wave Drum/Waves");
+}
+
+static File wavesDir()
+{
+    auto dir = wavesRoot();
+    dir.createDirectory();
+    // one folder dropped in whole: its subfolders are the folders
+    for (;;)
+    {
+        const auto dirs = dir.findChildFiles (File::findDirectories | File::ignoreHiddenFiles, false);
+        const auto files = dir.findChildFiles (File::findFiles | File::ignoreHiddenFiles, false);
+        if (dirs.size() != 1 || ! files.isEmpty()) return dir;
+        dir = dirs.getFirst();
+    }
+}
+
+// [[relative path, 1 if a single cycle], ...]
+static String listWaves()
+{
+    const auto dir = wavesDir();
+    WavAudioFormat wav;
+    Array<var> list;
+    for (const auto& f : dir.findChildFiles (File::findFiles | File::ignoreHiddenFiles, true, "*.wav;*.WAV"))
+    {
+        std::unique_ptr<AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
+        if (r == nullptr || r->lengthInSamples < 1) continue;
+        Array<var> item;
+        item.add (f.getRelativePathFrom (dir).replaceCharacter ('\\', '/'));
+        item.add (r->lengthInSamples < 4096 ? 1 : 0);
+        list.add (var (item));
+    }
+    return JSON::toString (var (list), true);
+}
+
+static String readWave (const String& path)
+{
+    const auto dir = wavesDir();
+    const auto f = dir.getChildFile (path);
+    MemoryBlock mb;
+    if (! f.isAChildOf (dir) || f.getSize() > 64 * 1024 * 1024 || ! f.loadFileAsData (mb)) return {};
+    return Base64::toBase64 (mb.getData(), mb.getSize());
+}
+
 class Editor : public AudioProcessorEditor, private Timer
 {
 public:
@@ -319,6 +366,11 @@ private:
                 done ({});
             })
             .withNativeFunction ("load", [this] (const Array<var>&, WebBrowserComponent::NativeFunctionCompletion done) { done (plugin.settings); })
+            .withNativeFunction ("waves", [] (const Array<var>&, WebBrowserComponent::NativeFunctionCompletion done) { done (listWaves()); })
+            .withNativeFunction ("wave", [] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
+            {
+                done (a.isEmpty() ? String() : readWave (a[0].toString()));
+            })
             .withNativeFunction ("audition", [this] (const Array<var>& a, WebBrowserComponent::NativeFunctionCompletion done)
             {
                 if (! a.isEmpty()) plugin.auditionRequest = (int) a[0];
