@@ -1,0 +1,41 @@
+name: WebKit test
+on:
+  push:
+    branches: [webkit-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe the page in WKWebView
+        run: |
+          mkdir out
+          sw_vers
+          swiftc -o probe test/probe.swift
+          echo "=== OLD UI (the released build)"; ./probe "$PWD/test/ui_old" out/old.png || true
+          echo "=== NEW UI (v2)"; ./probe "$PWD/UI" out/new.png || true
+      - name: Run the released standalone app
+        uses: actions/download-artifact@v4
+        with:
+          name: Wave-Drum-mac
+          run-id: 52476315389
+          github-token: ${{ github.token }}
+          path: rel
+      - name: Watch it
+        run: |
+          cd rel && unzip -q Wave-Drum-mac.zip && xattr -cr "Wave Drum.app" && open "Wave Drum.app"
+          sleep 25
+          screencapture -x ../out/app.png || true
+          ps -Ao pid,pcpu,rss,command | grep -i -E "wave drum|webkit" | grep -v grep || true
+          PID=$(pgrep -x "Wave Drum" | head -1)
+          [ -n "$PID" ] && sample $PID 3 -file ../out/sample.txt >/dev/null 2>&1 || echo "app not running"
+          [ -f ../out/sample.txt ] && sed -n '1,80p' ../out/sample.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: out
