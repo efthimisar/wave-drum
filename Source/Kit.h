@@ -17,12 +17,12 @@ struct Knob { const char* key; const char* name; double lo, hi; Curve curve; int
 // page by page as on the S88: Source, Character, Matter, Filter
 constexpr int numKnobs = 24;
 const Knob knobs[numKnobs] = {
-    { "wave", "Position", 0, 2, line, 0, "2" }, { "pitch", "Pitch", -12, 12, line, 0, "+" }, { "mod", "Bend", 0, 2, line, 0, "2" }, { "decay", "Decay", .3, 3, logarithm, 0, "2" },
+    { "wave", "Position", 0, 2, line, 0, "2" }, { "pitch", "Pitch", -12, 12, line, 0, "+" }, { "mod", "Bend", 0, 2, line, 0, "1" }, { "decay", "Decay", .3, 3, logarithm, 0, "1" },
     { "atk", "Attack", 0, .3, square, 0, "ms" }, { "fm", "FM", 0, 1, line, 0, "%" }, { "rm", "RM", 0, 1, line, 0, "%" }, { "noise", "Noise", 0, 1, line, 0, "%" },
-    { "wt", "Wave", 0, 1, waveList, 0, "" }, { "vol", "Volume", 0, 1.5, line, 0, "10" }, { "drive", "Dist", .5, 2.5, line, 0, "2" }, { "bright", "Tone", 1000, 16000, logarithm, 0, "Hz" },
+    { "wt", "Wave", 0, 1, waveList, 0, "" }, { "vol", "Volume", 0, 1.5, line, 0, "10" }, { "drive", "Dist", .5, 2.5, line, 0, "1" }, { "bright", "Tone", 1000, 16000, logarithm, 0, "Hz" },
     { "punch", "Punch", 0, 1, line, 0, "%" }, { "crush", "Crush", 0, 1, line, 0, "%" }, { "chorus", "Chorus", 0, 1, line, 0, "%" }, { "pan", "Pan", -1, 1, line, 0, "LR" },
     { "mat", "Material", 0, 8, materials, 9, "" }, { "res", "Reso", 0, 1, line, 0, "%" }, { "string", "String", 0, 1, line, 0, "%" }, { "mal", "Mallet", 0, 1, line, 0, "%" },
-    { "ft", "Type", 0, 3, types, 4, "" }, { "cut", "Cutoff", 150, 16000, logarithm, 0, "Hz" }, { "env", "Env", -1, 1, line, 0, "+%" }, { "q", "Q", .5, 9, square, 0, "2" } };
+    { "ft", "Type", 0, 3, types, 4, "" }, { "cut", "Cutoff", 150, 16000, logarithm, 0, "Hz" }, { "env", "Env", -1, 1, line, 0, "+%" }, { "q", "Q", .5, 9, square, 0, "1" } };
 
 // an element that may not be there
 inline var item (const var& list, int i) { auto* a = list.getArray(); return a != nullptr ? (*a)[i] : var(); }
@@ -60,7 +60,7 @@ inline String text (int i, float x, const Names& names)
     if (s == "LR") return c == 0 ? String ("C") : (c < 0 ? "L" : "R") + String (std::abs (c));
     if (s == "10") return String (v / k.hi * 10, 1);
     if (s == "Hz") return v >= 1000 ? String (v / 1000, 1) + " k" : String (juce::roundToInt (v));
-    return String (v, 2);
+    return String (v, s == "1" ? 1 : 2);
 }
 
 struct Sound
