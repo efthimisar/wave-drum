@@ -31,6 +31,10 @@ target_compile_definitions(WaveDrum PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JU
 target_link_libraries(WaveDrum PRIVATE WaveDrumUI juce::juce_audio_utils juce::juce_gui_extra
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
+# the S88 screens travel inside the VST3 (drawn by tools/s88/make.js)
+add_custom_command(TARGET WaveDrum_VST3 POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/S88"
+  "$<TARGET_FILE_DIR:WaveDrum_VST3>/../Resources/S88" VERBATIM)
+
 option(WAVEDRUM_TESTS "Build the test that runs without a window" OFF)
 if(WAVEDRUM_TESTS)
   add_executable(WaveDrumTest tests/test.cpp)

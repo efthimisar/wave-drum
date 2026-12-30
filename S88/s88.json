@@ -1,0 +1,67 @@
+{
+ "format": 1,
+ "match": "name",
+ "valueY": 208,
+ "pages": [
+  {
+   "name": "Source",
+   "left": "back.png",
+   "right": "back.png",
+   "params": [
+    "Position",
+    "Pitch",
+    "Bend",
+    "Decay",
+    "Attack",
+    "FM",
+    "RM",
+    "Noise"
+   ]
+  },
+  {
+   "name": "Character",
+   "left": "back.png",
+   "right": "back.png",
+   "params": [
+    "Wave",
+    "Volume",
+    "Dist",
+    "Tone",
+    "Punch",
+    "Crush",
+    "Chorus",
+    "Pan"
+   ]
+  },
+  {
+   "name": "Matter",
+   "left": "back.png",
+   "right": "back.png",
+   "params": [
+    "Material",
+    "Reso",
+    "String",
+    "Mallet",
+    "Wave",
+    "Pitch",
+    "Decay",
+    "Volume"
+   ]
+  },
+  {
+   "name": "Filter",
+   "left": "back.png",
+   "right": "back.png",
+   "params": [
+    "Type",
+    "Cutoff",
+    "Env",
+    "Q",
+    "Wave",
+    "Pitch",
+    "Decay",
+    "Volume"
+   ]
+  }
+ ]
+}
