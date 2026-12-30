@@ -201,7 +201,7 @@
   css.textContent = '[data-nib]::before{display:none!important}.ni{pointer-events:none;box-sizing:border-box;overflow:visible}#ver{position:fixed;right:4px;bottom:1px;font:10px sans-serif;color:#7d828d;pointer-events:none}';
   document.head.appendChild(css);
   const ver = document.createElement('div');
-  ver.id = 'ver'; ver.textContent = 'v4';
+  ver.id = 'ver'; ver.textContent = 'v5';
   document.body.appendChild(ver);
   const make = p => {
     const t = document.createElement('template');

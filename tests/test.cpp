@@ -99,6 +99,31 @@ static void tests()
     f.head.ppq = 0.25 * 11 - 0.02; const auto plain = f.run (40, 42);
     check (diff (once, plain) < 0.001f, "an early note is heard once while recording");
 
+    // the host's Stop: silent, Play stays on, goes on in phase. The beat position keeps moving (Flow)
+    {
+        Host s; wait (2500);
+        auto stopped = [&s] (int blocks, int note = -1) { std::vector<float> v; for (int b = 0; b < blocks; ++b) { const auto x = s.run (1, b == 0 ? note : -1); v.insert (v.end(), x.begin(), x.end()); s.head.ppq += 0.02; } return v; };
+        s["Play"].setValueNotifyingHost (1.0f); wait (200);
+        check (peak (s.run (100)) > 0.02f, "Play with the host stopped: own clock");
+        s.head.playing = true; s.head.ppq = 0; check (peak (s.run (100)) > 0.02f, "host plays: follows it");
+        s.head.playing = false; stopped (300);   // tails
+        check (peak (stopped (200)) == 0.0f, "host stops: silent");
+        check (s["Play"].getValue() > 0.5f, "Play stays on");
+        s["Rec"].setValueNotifyingHost (1.0f); wait (200);
+        const auto row0 = JSON::toString (s.kit()["seq"]);
+        check (peak (stopped (100, 43)) > 0.02f, "notes are still heard while waiting"); wait (200);
+        check (JSON::toString (s.kit()["seq"]) == row0, "but Rec writes nothing");
+        check (s["Rec"].getValue() > 0.5f, "and Rec stays on");
+        s["Rec"].setValueNotifyingHost (0.0f); wait (200); stopped (300);
+        Host t; wait (2500); t["Play"].setValueNotifyingHost (1.0f); wait (200);
+        s.head.playing = t.head.playing = true; s.head.ppq = t.head.ppq = 9.5;
+        check (diff (s.run (100), t.run (100)) < 0.001f, "host plays again: goes on in phase");
+        s.head.playing = false; stopped (300);
+        s["Play"].setValueNotifyingHost (0.0f); wait (200); stopped (1);
+        s["Play"].setValueNotifyingHost (1.0f); wait (200);
+        check (peak (s.run (100)) > 0.02f, "Play pressed again with the host stopped: own clock");
+    }
+
     // project
     h["Play"].setValueNotifyingHost (0.0f); h.head.playing = false; wait (700); h.run (400);
     const auto saved = h.save();

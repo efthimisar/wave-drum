@@ -125,10 +125,13 @@ public:
         // Play switches the sequencer on and off (some hosts, like Flow, always report "playing");
         // when the host runs we follow its position, otherwise our own clock
         const bool on = seqOn.load();
-        const bool own = on && ! hostRunning;
+        // once the host has run with Play on, its Stop makes us wait: Play stays on and we go on with the host
+        followed = on && (followed || hostRunning);
+        const bool running = on && (hostRunning || ! followed);
+        const bool own = running && ! hostRunning;
         if (own) { if (! wasOwn) ownPpq = 0; ppq = ownPpq; }
         const double perSample = bpm / 60.0 / sampleRate;
-        if (! on) skip.fill (-1);
+        if (! running) skip.fill (-1);
 
         // notes C1..G1 (36..43) play sounds 1..8; with Rec on they are also written, each on the nearest step
         for (const auto m : midi)
@@ -137,7 +140,7 @@ public:
             const int k = msg.getNoteNumber() - 36;
             if (! msg.isNoteOn() || k < 0 || k >= 8) continue;
             start (b.base[(size_t) k], m.samplePosition, msg.getFloatVelocity());
-            if (! on || ! recOn.load()) continue;
+            if (! running || ! recOn.load()) continue;
             const double at = (ppq + m.samplePosition * perSample) * 4.0;
             const auto step = (int64) std::floor (at + 0.5);
             if ((double) step > at) skip[(size_t) k] = step;   // it has just been heard: not again when the sequencer gets there
@@ -145,7 +148,7 @@ public:
             if (w.blockSize1 > 0) notes[(size_t) w.startIndex1] = { k, (int) (((step % 16) + 16) % 16), msg.getFloatVelocity() };
         }
 
-        if (on)
+        if (running)
         {
             const double first = ppq * 4.0, last = (ppq + n * perSample) * 4.0;   // in 16th notes
             for (int64 s = (int64) std::ceil (first - 1.0e-9); (double) s < last - 1.0e-9; ++s)
@@ -440,7 +443,7 @@ private:
     std::vector<HostParam*> controls;
     std::atomic<double> sampleRate { 48000 };
     double ownPpq = 0;
-    bool wasOwn = false;
+    bool wasOwn = false, followed = false;
     std::array<Voice, 32> voices;
     std::array<int64, 8> skip { -1, -1, -1, -1, -1, -1, -1, -1 };
     struct Note { int sound, step; float velocity; };
