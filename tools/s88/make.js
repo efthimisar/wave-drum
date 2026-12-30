@@ -29,6 +29,10 @@ const frame = (name, i, tint) => {
   for (const name of n) for (const tint of [0, 1])
     await shot(name + (tint ? '.tint' : '') + '.png', 110, 124 * 64, Array.from({length: 64}, (_, i) => `<g transform="translate(0 ${i * 124})">${frame(name, i, tint)}</g>`).join(''));
   await shot('back.png', 480, 237, '<rect width="480" height="237" fill="#0d0f14"/>');
-  fs.writeFileSync(path.join(out, 's88.json'), JSON.stringify({format: 1, match: 'name', valueY: 208, pages: pages.map(([name, params]) => ({name, left: 'back.png', right: 'back.png', params}))}, null, 1));
+  fs.writeFileSync(path.join(out, 's88.json'), JSON.stringify({format: 1, match: 'name', valueY: 208,
+    // for a Flow that knows them (older ones skip these): colour of the sound, buttons 5-8, encoder, numbers at the bottom
+    live: {select: 'Sound', colours: ['#d9774b', '#d6a544', '#8c9f5a', '#4f9a8c', '#5b80a6', '#8a6f9e', '#b8636f', '#a89b7d'], keys: 36, stripY: 42, valueY: 184, valueSize: 26, numbersY: 253,
+      buttons: [{icon: 'prev', step: -1}, {icon: 'next', step: 1}, {icon: 'die', press: 'Random {page}'}, {icon: 'rec', toggle: 'Rec'}]},
+    pages: pages.map(([name, params]) => ({name, left: 'back.png', right: 'back.png', params}))}, null, 1));
   await b.close();
 })();

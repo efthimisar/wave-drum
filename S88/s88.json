@@ -2,6 +2,42 @@
  "format": 1,
  "match": "name",
  "valueY": 208,
+ "live": {
+  "select": "Sound",
+  "colours": [
+   "#d9774b",
+   "#d6a544",
+   "#8c9f5a",
+   "#4f9a8c",
+   "#5b80a6",
+   "#8a6f9e",
+   "#b8636f",
+   "#a89b7d"
+  ],
+  "keys": 36,
+  "stripY": 42,
+  "valueY": 184,
+  "valueSize": 26,
+  "numbersY": 253,
+  "buttons": [
+   {
+    "icon": "prev",
+    "step": -1
+   },
+   {
+    "icon": "next",
+    "step": 1
+   },
+   {
+    "icon": "die",
+    "press": "Random {page}"
+   },
+   {
+    "icon": "rec",
+    "toggle": "Rec"
+   }
+  ]
+ },
  "pages": [
   {
    "name": "Source",
