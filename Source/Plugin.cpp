@@ -300,12 +300,20 @@ static String readWave (const String& path)
     return Base64::toBase64 (mb.getData(), mb.getSize());
 }
 
+#if JUCE_MAC
+void clearWebViewBackground (Component& web);   // WebViewMac.mm
+#endif
+
 class Editor : public AudioProcessorEditor, private Timer
 {
 public:
     explicit Editor (WaveDrum& p) : AudioProcessorEditor (p), plugin (p), web (options())
     {
+        setOpaque (true);
         addAndMakeVisible (web);
+       #if JUCE_MAC
+        clearWebViewBackground (web);
+       #endif
         setResizable (true, true);
         setResizeLimits (900, 650, 1920, 1375);
         getConstrainer()->setFixedAspectRatio (1110.0 / 798.0);
@@ -315,6 +323,8 @@ public:
         startTimerHz (30);
     }
 
+    // what is seen until the page has drawn: the page's own colour, not white
+    void paint (Graphics& g) override { g.fillAll (Colour (0xff111319)); }
     void resized() override { web.setBounds (getLocalBounds()); }
 
 private:
@@ -325,6 +335,8 @@ private:
             .withWinWebView2Options (WebBrowserComponent::Options::WinWebView2()
                                          .withUserDataFolder (File::getSpecialLocation (File::tempDirectory)))
             .withNativeIntegrationEnabled()
+            // otherwise JUCE loads an empty white page before the window shows, and ours again after it
+            .withKeepPageLoadedWhenBrowserIsHidden()
             .withResourceProvider ([] (const String& url) -> std::optional<WebBrowserComponent::Resource>
             {
                 auto bytes = [] (const char* d, int n)
@@ -413,7 +425,12 @@ private:
     int sentStep = -2;
     uint32 lastAlive = 0;
     double sentBpm = -1;
-    WebBrowserComponent web;
+    struct Web : WebBrowserComponent
+    {
+        using WebBrowserComponent::WebBrowserComponent;
+        void paint (Graphics& g) override { g.fillAll (Colour (0xff111319)); }
+    };
+    Web web;
 };
 
 AudioProcessorEditor* WaveDrum::createEditor() { return new Editor (*this); }

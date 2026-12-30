@@ -213,16 +213,13 @@
     {"q": "#ftb>button:nth-child(6)", "f": "ic_f849a980.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:middle;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:17px;height:17px;display:inline-block", "m": 1},
     {"q": "#ftb>button:nth-child(7)", "f": "ic_524ab453.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:middle;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:17px;height:17px;display:block", "m": 1},
     {"q": "#play", "f": "ic_cd8abd5b.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:baseline;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:20px;height:20px;display:block", "m": 1},
-    {"q": "#rnd", "f": "ic_17bd7795.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:baseline;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:20px;height:20px;display:block", "m": 1},
-    {"q": "#rnd1", "f": "ic_17bd7795.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:baseline;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:18px;height:18px;display:block", "m": 1},
-    {"q": "#rndseq", "f": "ic_dcbf1c87.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:baseline;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:20px;height:20px;display:block", "m": 1},
     {"q": "#clr", "f": "ic_7ddad028.svg", "s": "position:static;top:auto;left:auto;right:auto;bottom:auto;transform:none;margin:0px;vertical-align:baseline;flex:0 1 auto;order:0;z-index:auto;opacity:1;border-radius:0px;box-shadow:none;width:20px;height:20px;display:block", "m": 1}
   ];
   const css = document.createElement('style');
   css.textContent = '[data-nib]::before{display:none!important}.ni{pointer-events:none;box-sizing:border-box;overflow:visible}#ver{position:fixed;right:4px;bottom:1px;font:10px sans-serif;color:#7d828d;pointer-events:none}';
   document.head.appendChild(css);
   const ver = document.createElement('div');
-  ver.id = 'ver'; ver.textContent = 'v2';
+  ver.id = 'ver'; ver.textContent = 'v3';
   document.body.appendChild(ver);
   const make = p => {
     const t = document.createElement('template');

@@ -180,29 +180,20 @@ main .seqbox .steps button{height:auto;min-height:0;aspect-ratio:1;border-radius
 @media(max-width:640px){.seqhead .tp{width:100%;justify-content:center;margin:0}}
 /* transport: one capsule, round icon buttons */
 main .seqhead .tp{display:flex;align-items:center;justify-content:center;gap:8px;background:#15171b;border:1px solid #373c46;border-radius:999px;padding:5px;justify-self:center}
-main .seqhead .tp #play,main .seqhead .tp #rec,main .seqhead .tp #rnd,main .seqhead .tp #note{width:40px;height:40px;min-width:0;padding:0;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;gap:0;line-height:0;flex:none}
-main .seqhead .tp #play,main .seqhead .tp #rnd{font-size:0}
-main .seqhead .tp #play::before,main .seqhead .tp #rnd::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+main .seqhead .tp #play,main .seqhead .tp #rec,main .seqhead .tp #note{width:40px;height:40px;min-width:0;padding:0;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;gap:0;line-height:0;flex:none}
+main .seqhead .tp #play{font-size:0}
+main .seqhead .tp #play::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
 main .seqhead .tp #play{--ic:url("icons/ic_cd8abd5b.svg");width:52px;height:52px;background:var(--acc);color:#14161b;box-shadow:0 0 14px color-mix(in srgb,var(--acc) 45%,transparent)}
 main .seqhead .tp #play[aria-pressed=true]{--ic:url("icons/ic_bdbe2088.svg")}
 main .seqhead .tp #rec{font-size:0;background:#262a32}
 main .seqhead .tp #rec::before{content:"";width:14px;height:14px;border-radius:50%;background:#e5483d}
 main .seqhead .tp #rec[aria-pressed=true]{background:#e5483d;box-shadow:0 0 14px #e5483d99}
 main .seqhead .tp #rec[aria-pressed=true]::before{background:#fff}
-main .seqhead .tp #rnd{--ic:url("icons/ic_17bd7795.svg");background:#262a32;color:#e9ebf1}
-main .seqhead .tp #rnd:active{transform:rotate(25deg)}
 main .seqhead .tp #note{appearance:none;-webkit-appearance:none;line-height:normal;background:#262a32;color:#e9ebf1;font-size:15px;text-align:center;text-align-last:center;cursor:pointer}
-/* random for one sound */
 .seqhead .one{grid-column:1;grid-row:1;justify-self:start;display:flex;align-items:center;gap:10px}.seqhead .one h2{margin:0}
-main .seqhead #rnd1{width:32px;height:32px;padding:0;border:0;border-radius:50%;background:#262a32;color:var(--acc);display:flex;align-items:center;justify-content:center;flex:none}
-main .seqhead #rnd1::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:url("icons/ic_17bd7795.svg") center/contain no-repeat;mask:url("icons/ic_17bd7795.svg") center/contain no-repeat}
-main .seqhead #rnd1:active{transform:rotate(25deg)}
 @media(max-width:640px){.seqhead .one{margin-right:auto}}
 /* the capsule buttons are all one size */
-main .seqhead .tp #play,main .seqhead .tp #rec,main .seqhead .tp #note,main .seqhead .tp #rnd,main .seqhead .tp #rnd1{width:44px;height:44px;border-radius:50%}
-/* random for the pattern only */
-main .seqhead .tp #rndseq{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#262a32;color:var(--acc);display:flex;align-items:center;justify-content:center;flex:none}
-main .seqhead .tp #rndseq::before{content:"";width:20px;height:20px;background:currentColor;-webkit-mask:url("icons/ic_dcbf1c87.svg") center/contain no-repeat;mask:url("icons/ic_dcbf1c87.svg") center/contain no-repeat}
+main .seqhead .tp #play,main .seqhead .tp #rec,main .seqhead .tp #note{width:44px;height:44px;border-radius:50%}
 /* softer movement */
 @media(prefers-reduced-motion:no-preference){main .steps button{transition:background-color .18s,filter .12s,outline-color .12s}main .seqhead .tp button,main .seqhead .tp select{transition:transform .15s,filter .15s,background-color .2s,box-shadow .2s}main .seqhead .tp button:hover{filter:brightness(1.18)}main .seqhead .tp button:active{transform:scale(.9)}#fld button i{transition:background-color .2s,color .2s,transform .2s}#fld button:hover i{transform:scale(1.15)}#matk svg,#filk svg,#src svg,#outk svg{transition:filter .2s}}
 /* clear as an icon */
@@ -274,22 +265,29 @@ main header .hr #impd{width:34px;min-width:34px;height:34px;padding:0;border:0;b
 @media(min-width:641px){main{border-radius:30px!important}main .body section,main .body .left section,main .body .right section,main .body .row2>section,main .body .screen,main .body>.seqbox{border-radius:22px!important}}
 @media(min-width:641px){main .body{gap:12px}main .body .left,main .body .right,main .body .right .row2{gap:12px}main .body>header{column-gap:12px}}
 @media(min-width:641px){main header .hl{padding-left:22px}}
+/* one die in the corner of every module */
+main .die{position:absolute;left:10px;top:10px;z-index:3;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:none;display:flex;align-items:center;justify-content:center;flex:none}
+main .seqhead .die{position:static;width:44px;height:44px}
+main .die:hover{background:#ffffff1a}main .die:focus-visible{outline:2px solid #fff}
+main .die svg{display:block}
+@media(max-width:640px){main section{position:relative}}
+@media(prefers-reduced-motion:no-preference){main .die svg{transition:transform .2s}main .die:active svg{transform:rotate(90deg) scale(.88)}}
 </style></head><body><main>
 <div class="body">
 <header><div class="hl"><b class="logo">WAVE DRUM</b><button id="bpm" aria-label="Tempo από τον host"><small>HOST</small><b></b><small>BPM</small></button></div><div id="pads" role="group" aria-label="Ήχοι 1-8"></div><div class="hr"><span class="sp"></span><select id="pre" aria-label="Preset"></select><span class="sp"></span><label class="lv">Level <input type="range" id="master" min="0" max="1" step="0.01"></label></div></header>
 <div class="main">
 <div class="left">
-<section><h2>Source<select id="pv" hidden aria-label="Ιδέα perc"><option value="0">Liquid</option><option value="1">Wavetable</option><option value="2">Glass</option><option value="3">Air</option></select></h2><div class="knobs" id="src"></div></section>
-<section><h2>Character</h2><div class="knobs" id="outk"></div></section>
+<section><button class="die" data-r="src" aria-label="Random: Source"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><h2>Source<select id="pv" hidden aria-label="Ιδέα perc"><option value="0">Liquid</option><option value="1">Wavetable</option><option value="2">Glass</option><option value="3">Air</option></select></h2><div class="knobs" id="src"></div></section>
+<section><button class="die" data-r="out" aria-label="Random: Character"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><h2>Character</h2><div class="knobs" id="outk"></div></section>
 </div>
-<div class="mid"><section class="screen"><canvas id="scope" role="img" aria-label="Wave: σύρε μέσα στον κύκλο, γωνία για κύμα, ακτίνα για position"></canvas><div class="frow"><nav id="fld" aria-label="Φάκελοι wave"></nav><div class="tr"><button id="impd"><i><svg viewBox="-14 -14 28 28" width="24" height="24" aria-hidden="true"><path d="M-11 -8H-3L0 -4H11V9H-11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Φάκελος</button><button id="imp" aria-label="Import wavetable"><i><svg viewBox="-14 -14 28 28" width="24" height="24" aria-hidden="true"><path d="M-12 2C-9 -8 -6 -8 -3 2S3 12 5 4M7 -10V0M2 -5H12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Wave</button></div></div><span id="wst" role="status"></span>
+<div class="mid"><section class="screen"><button class="die" data-r="wav" aria-label="Random: Wave"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><canvas id="scope" role="img" aria-label="Wave: σύρε μέσα στον κύκλο, γωνία για κύμα, ακτίνα για position"></canvas><div class="frow"><nav id="fld" aria-label="Φάκελοι wave"></nav><div class="tr"><button id="impd"><i><svg viewBox="-14 -14 28 28" width="24" height="24" aria-hidden="true"><path d="M-11 -8H-3L0 -4H11V9H-11Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Φάκελος</button><button id="imp" aria-label="Import wavetable"><i><svg viewBox="-14 -14 28 28" width="24" height="24" aria-hidden="true"><path d="M-12 2C-9 -8 -6 -8 -3 2S3 12 5 4M7 -10V0M2 -5H12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Wave</button></div></div><span id="wst" role="status"></span>
 
 <input id="wtf" type="file" accept=".wav,audio/wav" multiple hidden><input id="wtd" type="file" webkitdirectory multiple hidden>
 </section></div>
 <div class="right">
-<div class="row2"><section><h2>Matter<select id="mat" aria-label="Material"><option value="0">Original</option><option value="1">Skin</option><option value="2">Wood</option><option value="3">Metal</option><option value="4">Glass</option><option value="5">Bell</option><option value="6">Plate</option><option value="7">Tube</option><option value="8">Stone</option></select></h2><div class="knobs" id="matk"></div></section><section><h2>Filter</h2><div class="knobs" id="filk"></div><div id="ftb"></div></section></div>
+<div class="row2"><section><button class="die" data-r="mat" aria-label="Random: Matter"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><h2>Matter<select id="mat" aria-label="Material"><option value="0">Original</option><option value="1">Skin</option><option value="2">Wood</option><option value="3">Metal</option><option value="4">Glass</option><option value="5">Bell</option><option value="6">Plate</option><option value="7">Tube</option><option value="8">Stone</option></select></h2><div class="knobs" id="matk"></div></section><section><button class="die" data-r="fil" aria-label="Random: Filter"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><h2>Filter</h2><div class="knobs" id="filk"></div><div id="ftb"></div></section></div>
 <section class="unb"><button id="uni" aria-pressed="false">Unison</button><div id="unk"></div></section></div></div>
-<div class="seqbox"><div class="seqhead"><div class="tp"><button id="play" aria-label="Play" aria-pressed="false">&#9654;</button><button id="rec" aria-pressed="false">&#9679; Rec</button><select id="note" aria-label="Νότα"></select><button id="rnd" aria-label="Random">Random</button><button id="rnd1" aria-label="Random μόνο για τον επιλεγμένο ήχο"></button><button id="rndseq" aria-label="Random μόνο για το pattern"></button></div><div class="one"><h2 id="sqh"></h2></div><select id="lane" aria-label="Modulation"></select><button id="clr" aria-label="Clear"></button></div>
+<div class="seqbox"><div class="seqhead"><div class="tp"><button id="play" aria-label="Play" aria-pressed="false">&#9654;</button><button id="rec" aria-pressed="false">&#9679; Rec</button><select id="note" aria-label="Νότα"></select></div><div class="one"><button class="die" data-r="seq" aria-label="Random: Sequencer"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" fill="#fff"/><g fill="#14161b"><circle cx="7.4" cy="7.4" r="1.9"/><circle cx="16.6" cy="7.4" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="7.4" cy="16.6" r="1.9"/><circle cx="16.6" cy="16.6" r="1.9"/></g></svg></button><h2 id="sqh"></h2></div><select id="lane" aria-label="Modulation"></select><button id="clr" aria-label="Clear"></button></div>
 <div class="steps" id="seq"></div></div>
 </div>
 </main>
@@ -578,12 +576,15 @@ if(!S.bpmSet){S.bpm=98;S.bpmSet=1;save()}
 e.style.cssText='cursor:ns-resize;touch-action:none';
 e.onpointerdown=ev=>{on=true;y0=ev.clientY;v0=S.bpm;e.setPointerCapture(ev.pointerId)};e.onpointermove=ev=>{if(on)set(v0+(y0-ev.clientY)/2)};e.onpointerup=e.onpointercancel=()=>on=false;
 e.onkeydown=ev=>{const d={ArrowUp:1,ArrowDown:-1}[ev.key];if(d){ev.preventDefault();set(S.bpm+d)}}}
-const randomize=list=>{snap();const r=(a,b)=>+(a+Math.random()*(b-a)).toFixed(2);
-// all eight sounds at once (cur() may be the A or B side, so go through the selection)
-const was=sel,F=[...folders().values()].filter(l=>l.length),any=l=>l[Math.random()*l.length|0];for(const k of list){sel=k;Object.assign(cur(),{wave:r(0,1.2),pitch:S.note==null?r(-5,5):0,decay:r(.6,1.6),mod:r(.4,1.6),noise:r(0,k=='k'?.3:.8),res:r(0,.6),drive:r(.8,1.3)});
-// material: a folder of waves (each folder equally likely) and what it is made of
-const p=cur();p.wt=any(any(F));p.mat=Math.random()*9|0;if(p.mat&&p.res<.3)p.res=.5;if(!ftOk(p.ft|0,p.mat)){p.ft=0;p.cut=16000}}sel=was;rhythm(list);save();ui();audition()};
-$('rnd').onclick=()=>randomize(KEYS);$('rndseq').onclick=()=>{snap();rhythm([sel]);save();ui()};$('rnd1').onclick=()=>randomize([sel]);
+// a die changes only its own module, on the selected sound
+const DICE=(()=>{const r=(a,b)=>+(a+Math.random()*(b-a)).toFixed(3),any=l=>l[Math.random()*l.length|0],some=(odds,z)=>Math.random()<odds?r(.05,z):0,log=(a,b)=>Math.round(a*(b/a)**Math.random());return{
+src:p=>Object.assign(p,{pitch:S.note==null?r(-5,5):0,mod:r(.2,1.8),decay:r(.5,1.8),atk:some(.25,.04),fm:some(.5,.5),rm:some(.35,.5),noise:r(0,sel=='k'?.3:.8)}), // Position belongs to the wave
+out:p=>Object.assign(p,{drive:r(.7,2),bright:log(3000,16000),punch:r(0,.8),crush:some(.35,.5),chorus:some(.4,.7),pan:sel=='k'?0:r(-.4,.4)}), // Volume stays
+wav:p=>{const F=[...folders().values()].filter(l=>l.length),was=nowName();for(let i=0;i<8;i++){p.wt=any(any(F));if(p.wt!=was)break}p.wave=r(0,2)},
+mat:p=>{p.mat=any(FTM.map((_,m)=>m).filter(m=>m!=p.mat&&ftOk(p.ft|0,m)));Object.assign(p,{res:r(p.mat?.3:0,.8),string:some(.4,.6),mal:r(.1,.9)})},
+fil:p=>{const t=p.ft=any(FT.map((_,i)=>i).filter(i=>ftOk(i,p.mat)));Object.assign(p,{cut:log(...({0:[400,16000],1:[300,4000],2:[80,1500]}[t]||[300,6000])),env:r(-.3,.7),q:r(.6,5)})},
+seq:()=>{for(let i=0;i<40;i++){rhythm([sel]);if(S.seq[sel].filter(Boolean).length>1)break}}}})(); // never an empty pattern
+for(const b of document.querySelectorAll('.die'))b.onclick=()=>{snap();DICE[b.dataset.r](cur());save();ui();audition()};
 function rhythm(list){const odds={k:i=>i==0?1:i%4==0?.55:i%2?.08:.2,s:i=>i==4||i==12?.95:i%2?.1:.04,h:i=>i%2?.45:.8,o:i=>i%4==2?.3:0,c:i=>i==4||i==12?.3:i%2?.08:.03,p:i=>.12,t:i=>i>11?.3:.05,r:i=>i%4?.14:.02};
 S.vel=S.vel||{};for(const k of list){S.vel[k]=Array(16).fill(null);S.seq[k]=Array.from({length:16},(_,i)=>{if(Math.random()>=odds[k](i))return 0;S.vel[k][i]=+(i%4==0?.8+Math.random()*.2:.3+Math.random()*.6).toFixed(2);return 1})}}
 const WTN=2048,WTB=['Basic','Digital','Vocal','Metal'],WTC=new Map();let WTG=0;
