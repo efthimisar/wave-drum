@@ -30,3 +30,11 @@ endif()
 target_compile_definitions(WaveDrum PUBLIC JUCE_WEB_BROWSER=1 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(WaveDrum PRIVATE WaveDrumUI juce::juce_audio_utils juce::juce_gui_extra
   PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
+
+option(WAVEDRUM_TESTS "Build the test that runs without a window" OFF)
+if(WAVEDRUM_TESTS)
+  add_executable(WaveDrumTest tests/test.cpp)
+  target_include_directories(WaveDrumTest PRIVATE $<TARGET_PROPERTY:WaveDrum,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(WaveDrumTest PRIVATE $<TARGET_PROPERTY:WaveDrum,COMPILE_DEFINITIONS>)
+  target_link_libraries(WaveDrumTest PRIVATE WaveDrum)
+endif()

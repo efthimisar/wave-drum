@@ -1,25 +1,24 @@
-// Runs only inside the plugin: the page renders the hits, the plugin plays them.
+// Runs only inside the plugin. The plugin makes and plays the sounds; the page shows the kit and changes it.
 (() => {
   const J = window.__JUCE__; if (!J) return;
   let id = 0; const waiting = new Map();
   J.backend.addEventListener('__juce__complete', ({promiseId, result}) => { waiting.get(promiseId)?.(result); waiting.delete(promiseId); });
   const call = (name, ...params) => new Promise(res => { const n = id++; waiting.set(n, res); J.backend.emitEvent('__juce__invoke', {name, params, resultId: n}); });
 
-  const sent = new Map(); // parameter key -> sample id
-  let nextId = 1, last = '', ready = false, pushedAt = 0;
+  let last = '', lastSel = -1, seen = 0, ready = false;
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 
   // the page must stay silent: all sound comes from the plugin
   const unlockPage = unlock;
   unlock = () => { unlockPage(); if (out) out.gain.value = 0; };
   const hitOn = (k, p, v) => { pulse(k, v); if (k === sel) { wpos = p.wave; hit = performance.now(); } };
-  play = (k, p, when, v = 1) => { call('audition', KEYS.indexOf(k)); if (p) hitOn(k, p, v * (p.vol ?? 1)); };
+  play = (k, p, when, v = 1) => { push(); call('audition', KEYS.indexOf(k)); if (p) hitOn(k, p, v * (p.vol ?? 1)); };
+  get = () => ({y: null}); // the page renders nothing itself
 
-  // ---- waves: only names at start, data when a sound uses it ----
+  // ---- waves: only names at start, data when the screen shows one ----
   const files = new Map(); // wave name -> files in the waves folder
-  const loading = new Map(), recent = [];
-  let db = null, gen = 0, busy = false;
-  const tick = () => new Promise(r => setTimeout(r));
+  const loading = new Map(), recent = [], given = new Set();
+  let db = null;
   const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 
   // same names as Import makes: long files are one wave each, single cycles of a folder make sets of 64
@@ -72,73 +71,50 @@
     return v;
   }
 
+  // the screen draws only the selected sound's wave; waves that are not files are given to the plugin
   const used = () => new Set([...KEYS.map(k => S.P[k].wt), cur().wt]);
-  const missing = () => [...used()].filter(n => n in WTU && !WTU[n] && !loading.has(n));
   function load(name) {
     const p = read(name).catch(() => null).then(v => {
       WTU[name] = v || new Int16Array(WTN); // unreadable: silent, not tried again
-      WTC.delete(name); cache.clear(); WTG++; gen++;
+      WTC.delete(name); WTG++;
       loading.delete(name);
       recent.push(name);
-      const keep = used();
-      while (recent.length > 24) { const old = recent.shift(); if (!keep.has(old) && !recent.includes(old) && (files.has(old) || db)) { WTU[old] = null; WTC.delete(old); } }
+      while (recent.length > 24) { const old = recent.shift(); if (old !== cur().wt && !recent.includes(old) && (files.has(old) || db)) { WTU[old] = null; WTC.delete(old); } }
     });
     loading.set(name, p);
   }
-
-  function sample(k, p, news) {
-    const key = k + JSON.stringify(p) + (WTU[p.wt] ? WTU[p.wt].length : '');
-    let n = sent.get(key);
-    if (!n) {
-      const a = get(k, p).a, len = a.length, i16 = new Int16Array(len * 2);
-      for (let c = 0; c < 2; c++) { const d = a.getChannelData(c); for (let i = 0; i < len; i++) i16[i * 2 + c] = Math.round(Math.max(-1, Math.min(1, d[i])) * 32767); }
-      n = nextId++; news.push({id: n, data: b64(new Uint8Array(i16.buffer))});
+  async function give() {
+    for (const n of used()) {
+      if (!(n in WTU) || files.has(n) || given.has(n)) continue;
+      if (!WTU[n]) { if (!loading.has(n)) load(n); continue; }
+      given.add(n);
+      const v = WTU[n]; await call('import', n, b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)));
+      last = ''; // now it can be heard
     }
-    return {id: n, key};
   }
 
-  // renders one sound at a time, so that the window keeps answering
-  async function push() {
-    if (!ready || busy) return;
-    for (const n of missing()) load(n);
-    if (loading.size) return;
-    const sig = JSON.stringify([S.P, S.seq, S.vel, S.mod, S.mute, S.solo, S.master, S.note, S.bpm, S.pre, Object.keys(WTU).length, gen]);
-    if (sig === last || Date.now() - pushedAt < 300) return;
-    busy = true;
-    try {
-      pushedAt = Date.now();
-      last = sig; unlock();
-      // what to play is read now, in one go; the sounds are made afterwards
-      const plan = KEYS.map(k => {
-        const p = params(k, -1), row = [];
-        for (let i = 0; i < 16; i++) {
-          if (!S.seq[k][i] || !audible(k)) { row.push(null); continue; }
-          const q = params(k, i); row.push({q, v: vel(k, i) * (q.vol ?? 1)});
-        }
-        return {k, p, row};
-      });
-      const master = S.master ?? 1, state = JSON.stringify(S);
-      const news = [], made = new Map(), base = [], baseGain = [], steps = [];
-      const make = async (k, p) => {
-        const probe = k + JSON.stringify(p) + (WTU[p.wt] ? WTU[p.wt].length : '');
-        if (made.has(probe)) return made.get(probe);
-        const fresh = !sent.has(probe);
-        const s = sample(k, p, news); made.set(s.key, s.id);
-        if (fresh) await tick();
-        return s.id;
-      };
-      for (const {k, p, row} of plan) {
-        base.push(await make(k, p)); baseGain.push(p.vol ?? 1);
-        const out = [];
-        for (const c of row) out.push(c ? [await make(k, c.q), c.v] : null);
-        steps.push(out);
-      }
-      sent.clear(); for (const [key, n] of made) sent.set(key, n);
-      cache.clear(); // the plugin holds the samples; the page need not keep them
-      call('bank', JSON.stringify({sr: ctx.sampleRate, samples: news, base, baseGain, steps, master, state}));
-    } catch (e) { last = ''; }
-    finally { busy = false; }
+  // tells the plugin when the kit changes
+  const sign = () => JSON.stringify([S.P, S.seq, S.vel, S.mod, S.mute, S.solo, S.master, S.note, S.pre, (S.kits || []).length]);
+  function push() {
+    if (!ready) return;
+    const w = cur().wt; if (w in WTU && !WTU[w] && !loading.has(w)) load(w);
+    give();
+    const now = sign();
+    if (now !== last) { last = now; lastSel = sel; call('kit', JSON.stringify(S), KEYS.indexOf(sel), seen); }
+    else if (sel !== lastSel) { lastSel = sel; call('select', KEYS.indexOf(sel)); }
   }
+
+  // the host, a die or a recorded note changed the kit
+  J.backend.addEventListener('kit', text => {
+    if (!ready) return;
+    const {sound, rev, ...kit} = JSON.parse(text);
+    seen = rev;
+    if (held) { S.seq = kit.seq; S.vel = kit.vel; mseq(); return; } // a knob is being turned here: only the notes come in
+    Object.assign(S, kit); sel = lastSel = KEYS[sound]; last = sign();
+    save(); ui();
+  });
+  const MODULES = ['src', 'out', 'mat', 'fil', 'wav', 'seq'];
+  for (const b of document.querySelectorAll('.die')) b.onclick = () => { unlock(); push(); call('dice', MODULES.indexOf(b.dataset.r)); };
 
   // Play button: switches the plugin's sequencer on and off, in time with the host
   let playing = false;
@@ -147,14 +123,18 @@
 
   // space bar and Rec must not start the page's own sequencer
   addEventListener('keydown', e => { if (e.code !== 'Space' || e.repeat || e.target.matches('input,select,textarea')) return; e.preventDefault(); e.stopImmediatePropagation(); playBtn.click(); }, true);
+  // Rec writes knob movements (here) and the rhythm of the notes that are played (in the plugin)
   const recBtn = document.getElementById('rec');
-  recBtn.onclick = () => { rec = !rec; recBtn.setAttribute('aria-pressed', rec); if (rec && !playing) playBtn.click(); };
+  const showRec = on => { rec = on; recBtn.setAttribute('aria-pressed', on); };
+  recBtn.onclick = () => { showRec(!rec); call('rec', rec); };
 
-  J.backend.addEventListener('transport', ({step: i, bpm, running, on}) => {
-    if (on !== undefined && on !== playing) { playing = on; playBtn.setAttribute('aria-pressed', on); } // e.g. window reopened
+  J.backend.addEventListener('transport', ({step: i, bpm, on, rec: r}) => {
+    if (on !== playing) { playing = on; playBtn.setAttribute('aria-pressed', on); } // e.g. window reopened
+    if (r !== rec) showRec(r);
     if (bpm && Math.round(bpm) !== S.bpm) { S.bpm = Math.round(bpm); document.getElementById('bpm').children[1].textContent = S.bpm; }
-    if (running && i >= 0) {
-      timer = -1; shown = i; step = i + 1; // the page's own flag for "playing"
+    if (on && i >= 0) {
+      timer = -1; if (shown === i) return;
+      shown = i; step = i + 1; // the page's own flag for "playing"
       if (rec && held) (S.mod[sel][held] || (S.mod[sel][held] = Array(16).fill(null)))[i] = heldV;
       mseq(); mark();
       for (const k of KEYS) if (S.seq[k][i] && audible(k)) { const q = params(k, i); hitOn(k, q, vel(k, i) * (q.vol ?? 1)); }
@@ -164,13 +144,15 @@
   (async () => {
     let list = [];
     try { list = JSON.parse(await call('waves')) || []; } catch (e) {}
-    if (list.length) register(list); else await openDb();
+    if (list.length) register(list);
+    await openDb();
     WTG++;
-    const state = await call('load');
-    if (state) { try { Object.assign(S, JSON.parse(state)); grow(); } catch (e) {} }
+    const {state, sound, rev} = await call('load'); seen = rev;
+    if (state) { try { Object.assign(S, JSON.parse(state)); grow(); } catch (e) {} last = sign(); }
+    sel = lastSel = KEYS[sound] || 'k';
     ui(); ready = true; push();
   })();
-  setInterval(push, 120);
+  setInterval(push, 60);
   setInterval(() => call('alive'), 1000);
 })();
 
@@ -219,7 +201,7 @@
   css.textContent = '[data-nib]::before{display:none!important}.ni{pointer-events:none;box-sizing:border-box;overflow:visible}#ver{position:fixed;right:4px;bottom:1px;font:10px sans-serif;color:#7d828d;pointer-events:none}';
   document.head.appendChild(css);
   const ver = document.createElement('div');
-  ver.id = 'ver'; ver.textContent = 'v3';
+  ver.id = 'ver'; ver.textContent = 'v4';
   document.body.appendChild(ver);
   const make = p => {
     const t = document.createElement('template');
